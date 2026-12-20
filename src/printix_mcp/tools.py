@@ -270,4 +270,49 @@ def register(mcp: FastMCP) -> None:
         )
 
 
+    @mcp.tool(
+        description="Count tenant sites, printers and workstations without returning device details.",
+        annotations=_READ_ONLY,
+        meta={
+            "category": "reports",
+            "tags": ["printix", "counts"],
+            "requiresExplicitGrant": False,
+        },
+        structured_output=False,
+    )
+    async def printix_inventory_counts() -> str:
+        start = time.monotonic()
+        try:
+            async with await _new_client() as client:
+                result = {}
+                for key, read in (
+                    ("sites", client.list_sites),
+                    ("printers", client.list_printers),
+                    ("workstations", client.list_workstations),
+                ):
+                    body = await read(page=0, page_size=1)
+                    total = body["page"]["totalElements"]
+                    if (
+                        type(total) is not int
+                        or not 0 <= total < 2**53
+                        or body.get("success") is False
+                    ):
+                        raise ValueError
+                    result[key] = total
+        except (PrintixError, TypeError, KeyError, AttributeError, ValueError) as exc:
+            code = exc.code if isinstance(exc, PrintixError) else "upstream_error"
+            _log_tool_call("printix_inventory_counts", start, error_code=code)
+            return _dumps(
+                {
+                    "error": {
+                        "code": code,
+                        "message": "Inventory counts unavailable",
+                        "retryable": code in ("rate_limited", "upstream_error"),
+                    }
+                }
+            )
+        _log_tool_call("printix_inventory_counts", start)
+        return _dumps(result)
+
+
 __all__ = ["register"]

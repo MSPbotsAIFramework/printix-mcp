@@ -119,6 +119,7 @@ async def test_tools_list_snapshot() -> None:
     names = {t["name"] for t in tools}
     assert names == {
         "printix_list_printers",
+        "printix_inventory_counts",
         "printix_get_printer",
         "printix_list_sites",
         "printix_get_site",
@@ -399,3 +400,18 @@ async def test_rejected_credentials_logs_unauthorized_without_leaking_secret(cap
 
     full_text = "\n".join(r.message for r in caplog.records if r.name == "printix_mcp")
     assert _BASE_HEADERS[HEADER_CLIENT_SECRET] not in full_text
+
+@respx.mock
+async def test_inventory_counts():
+    _mock_token()
+    counts={"sites":2,"printers":5,"workstations":12}
+    for name,total in counts.items():
+        respx.get(f"{API_BASE}/tenants/{TENANT_ID}/{name}",params={"page":0,"pageSize":1}).mock(return_value=httpx.Response(200,json={"success":True,"page":{"totalElements":total},name:[{"name":"hidden"}]}))
+    assert _tool_result_payload(await _call_tool(_BASE_HEADERS,"printix_inventory_counts"))==counts
+
+@respx.mock
+async def test_bad_inventory_count():
+    _mock_token()
+    respx.get(f"{API_BASE}/tenants/{TENANT_ID}/sites").mock(return_value=httpx.Response(200,json={"page":{"totalElements":True},"sites":[]}))
+    result=_tool_result_payload(await _call_tool(_BASE_HEADERS,"printix_inventory_counts"))
+    assert result["error"]["code"]=="upstream_error"
