@@ -212,12 +212,21 @@ class PrintixClient:
 
     # -- printers / print queues ----------------------------------------------
 
-    async def list_printers(self, *, page: int = 0, page_size: int = 50) -> dict[str, Any]:
+    async def list_printers(
+        self, *, page: int = 0, page_size: int = 50, query: str | None = None,
+        state: Literal["ACTIVE", "INACTIVE", "ALL"] | None = None,
+    ) -> dict[str, Any]:
+        # Cloud Print API, List Print Queues (https://printix.github.io/).
+        params: dict[str, Any] = {"page": page, "pageSize": page_size}
+        if query is not None:
+            params["query"] = query
+        if state is not None:
+            params["state"] = state
         await self._ensure_ready()
         return await self._request(
             "GET",
             f"{settings.printix_api_base_url}/tenants/{self._tenant_id}/printers",
-            params={"page": page, "pageSize": page_size},
+            params=params,
         )
 
     async def get_printer(self, printer_id: str) -> dict[str, Any] | None:

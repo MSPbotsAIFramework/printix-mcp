@@ -415,3 +415,29 @@ async def test_bad_inventory_count():
     respx.get(f"{API_BASE}/tenants/{TENANT_ID}/sites").mock(return_value=httpx.Response(200,json={"page":{"totalElements":True},"sites":[]}))
     result=_tool_result_payload(await _call_tool(_BASE_HEADERS,"printix_inventory_counts"))
     assert result["error"]["code"]=="upstream_error"
+
+
+@pytest.mark.parametrize("state", [None, "ALL", "ACTIVE", "INACTIVE"])
+@respx.mock
+async def test_queue_filters(state) -> None:
+    _mock_token()
+    route = respx.get(f"{API_BASE}/tenants/{TENANT_ID}/printers").mock(
+        return_value=httpx.Response(200, json={"printers": [{"name": "North", "serialNo": "hidden"}]})
+    )
+    args = {"cursor": "2", "limit": 5}
+    expected = {"page": "2", "pageSize": "5"}
+    if state:
+        filters = {"query": "North & East/南?state=ALL", "state": state}
+        args.update(filters)
+        expected.update(filters)
+    body = _tool_result_payload(await _call_tool(_BASE_HEADERS, "printix_list_printers", args))
+    assert dict(route.calls.last.request.url.params) == expected
+    assert "serialNo" not in body["printers"][0]
+
+
+@pytest.mark.parametrize("args", [{"state": "ONLINE"}, {"state": True}, {"query": ""}, {"query": "x\n"}])
+@respx.mock
+async def test_queue_filter_validation(args) -> None:
+    result = await _call_tool(_BASE_HEADERS, "printix_list_printers", args)
+    assert result["result"]["isError"]
+    assert not respx.calls
