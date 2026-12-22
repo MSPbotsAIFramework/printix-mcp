@@ -38,7 +38,7 @@ async def _health(_request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-def create_app() -> Starlette:
+def create_app(check_grant=None) -> Starlette:
     mcp = FastMCP(
         name="printix-mcp",
         instructions=SERVICE_INSTRUCTIONS,
@@ -46,6 +46,12 @@ def create_app() -> Starlette:
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
     register_tools(mcp)
+    # Spec-generated tools (writes, restricted reads, admin objects): every one is off by default and only registered when the
+    # caller supplies check_grant (explicit-grant gate); without it none is exposed and the read-only catalogue is unchanged.
+    from .generated_client import GeneratedClient
+    from .generated_tools import generated
+
+    generated.register(mcp, lambda: GeneratedClient(), check_grant=check_grant)
 
     # Calling streamable_http_app() lazily creates mcp.session_manager; it must
     # happen before the lambda below is used as the outer app's lifespan.
