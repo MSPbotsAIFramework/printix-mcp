@@ -34,7 +34,8 @@ def transport(monkeypatch):
 
 def _app(grant=lambda n: True):
     app = FastMCP("t")
-    G.register(app, lambda: GeneratedClient(PrintixCredentials("cid", "sec", None)), check_grant=grant)
+    G.register(app, lambda: GeneratedClient(PrintixCredentials("cid", "sec", None)), check_grant=grant,
+               served=("read", "restricted_read", "write", "high_risk"))
     return app
 
 
