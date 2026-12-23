@@ -29,6 +29,9 @@ if not logger.handlers:
     _handler = logging.StreamHandler(sys.stdout)
     _handler.setFormatter(logging.Formatter("%(message)s"))
     logger.addHandler(_handler)
+# httpx logs every request line, URL included; some URLs carry a card number, so keep those lines out.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 # Left at the default True (not False) so pytest's caplog fixture -- which
 # attaches to the root logger -- can see these records in tests. Safe in
 # production: nothing in this service's uvicorn/Starlette stack installs a

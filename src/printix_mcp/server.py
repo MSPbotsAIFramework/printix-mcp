@@ -29,7 +29,8 @@ SERVICE_INSTRUCTIONS = (
     "X-Printix-Client-Id and X-Printix-Client-Secret headers for the target "
     "tenant's Printix Administrator API credentials; X-Printix-Tenant-Id is only "
     "needed when that credential pair can see more than one Printix tenant. "
-    "This service never submits, modifies, or deletes anything in Printix."
+    "The printix_list_* / printix_get_* / printix_inventory_counts tools never submit, modify, or delete anything in Printix; "
+    "further tools that can (jobs, users, groups, cards, sites, networks, SNMP) exist only when the caller explicitly enables them."
 )
 
 
@@ -38,7 +39,7 @@ async def _health(_request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
-def create_app() -> Starlette:
+def create_app(check_grant=None) -> Starlette:
     mcp = FastMCP(
         name="printix-mcp",
         instructions=SERVICE_INSTRUCTIONS,
@@ -46,6 +47,15 @@ def create_app() -> Starlette:
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
     register_tools(mcp)
+    # Spec-generated tools (writes, restricted reads, admin objects): every one is off by default and only registered when the
+    # caller supplies check_grant (explicit-grant gate); without it none is exposed and the read-only catalogue is unchanged.
+    from .generated_client import GeneratedClient
+    from .generated_tools import generated
+
+    generated.register(mcp, lambda: GeneratedClient(), check_grant=check_grant)
+    from . import upload
+
+    upload.register(mcp, check_grant)
 
     # Calling streamable_http_app() lazily creates mcp.session_manager; it must
     # happen before the lambda below is used as the outer app's lifespan.
