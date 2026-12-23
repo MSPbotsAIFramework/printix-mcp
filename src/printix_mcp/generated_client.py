@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from urllib.parse import unquote
+
 import httpx
 
 from .auth_middleware import PrintixCredentials, get_credentials
@@ -31,13 +33,16 @@ def _api_origin() -> str:
     return base[: -len("/cloudprint")] if base.endswith("/cloudprint") else base
 
 
-def _message(resp: httpx.Response) -> str:
+def _message(resp: httpx.Response, path: str = "") -> str:
     try:
         body = resp.json()
     except ValueError:
         return f"Printix returned HTTP {resp.status_code}."
     if isinstance(body, dict) and isinstance(body.get("message"), str) and body["message"]:
-        return body["message"][:300]
+        text = body["message"]
+        for seg in {s for s in path.split("/") if len(s) > 3} | {unquote(s) for s in path.split("/") if len(s) > 3}:
+            text = text.replace(seg, "***")  # a path value may be a secret (card number)
+        return text[:300]
     return f"Printix returned HTTP {resp.status_code}."
 
 
@@ -74,7 +79,7 @@ class GeneratedClient:
                 method, _api_origin() + path, params=params, headers=send_headers, json=json_body, data=form_body
             )
         if resp.status_code >= 300:
-            raise GeneratedApiError(resp.status_code, _message(resp))
+            raise GeneratedApiError(resp.status_code, _message(resp, path))
         if resp.status_code == 204:
             return {"ok": True, "status": 204}
         if not resp.content:

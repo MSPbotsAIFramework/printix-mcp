@@ -60,6 +60,13 @@ async def upload(upload_url: str, content_base64: str, headers: dict[str, str] |
     if content_type and not any(k.lower() == "content-type" for k in send):
         send["Content-Type"] = content_type
     try:
+        for k, v in send.items():
+            (k + v).encode("ascii")
+            if any(c in k + v for c in "\r\n\x00"):
+                raise ValueError(k)
+    except ValueError:
+        return error_envelope("invalid_argument", "A header name or value is not valid; nothing was sent.")
+    try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(connect=10, read=120, write=120, pool=10), follow_redirects=False) as http:
             resp = await http.put(upload_url, content=data, headers=send)
     except httpx.HTTPError:
@@ -95,7 +102,7 @@ def register(mcp, check_grant) -> None:
         printix_upload_job_file,
         name=NAME,
         description=DESCRIPTION,
-        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=True),
         meta={"category": "generated", "tags": ["generated", "write"], "requiresExplicitGrant": True},
     )
     explicit.install(mcp, [NAME])

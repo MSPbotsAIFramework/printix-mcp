@@ -234,3 +234,23 @@ async def test_upload_bad_base64_and_size_and_grant(tr):
     assert "invalid_argument" in await _call("printix_upload_job_file", {**UP, "content_base64": big})
     assert "unauthorized" in await _call("printix_upload_job_file", UP, _app(lambda n: False))
     assert not CALLS
+
+
+@pytest.mark.asyncio
+async def test_vendor_message_does_not_echo_card_number(tr):
+    secret = "Q0FSRE5VTUJFUjEyMw=="
+    tr.update(status=404, body={"message": f"Card {secret} not found"}, raw=None)
+    out = await _call("printix_get_card", {"tenant_id": T, "card_id": secret})
+    assert secret not in out and "not found" in out
+
+
+@pytest.mark.asyncio
+async def test_upload_bad_header_is_refused_before_sending(tr):
+    for h in ({"x": "a\r\nb"}, {"x": "é"}):
+        assert "invalid_argument" in await _call("printix_upload_job_file", {**UP, "headers": h})
+    assert not CALLS
+
+
+def test_httpx_request_lines_are_not_logged():
+    import printix_mcp.logging_utils  # noqa: F401
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
