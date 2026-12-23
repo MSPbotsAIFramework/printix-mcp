@@ -90,7 +90,8 @@ def test_listed_only_with_the_header(rpc, before):
     opened = tools(rpc("tools/list", headers=OPEN))
     assert plain == before  # without the header: exactly the tools there were before, listed identically
     new = set(opened) - set(plain)
-    assert new == set(_served("read")) and new
+    served = {o["name"] for o in OPS} | {"printix_upload_job_file"}
+    assert new == served and new
     assert all(opened[n]["_meta"][explicit.MARK] is True for n in new)
     assert {n: opened[n] for n in plain} == plain
     assert set(tools(rpc("tools/list"))) == set(plain)
@@ -110,14 +111,17 @@ def test_a_new_tool_runs_with_the_header(rpc):
     assert len(rpc.sent) == 1
 
 
-@pytest.mark.parametrize("cls", ["write", "high_risk", "restricted_read"])
-def test_the_header_does_not_open_writes_or_restricted_reads(rpc, cls):
-    names = _served(cls)
-    assert names
-    assert not set(names) & set(tools(rpc("tools/list", headers=OPEN)))
-    for name in names:
-        assert rpc("tools/call", {"name": name, "arguments": {"confirm": True}}, OPEN)["isError"]
+@pytest.mark.parametrize("cls", ["read", "restricted_read", "write", "high_risk"])
+def test_every_class_is_refused_without_the_header_and_runs_with_it(rpc, cls):
+    ops = [o for o in OPS if o["cls"] == cls]
+    assert ops
+    for op in ops:
+        refused = rpc("tools/call", {"name": op["name"], "arguments": _args(op)})
+        assert refused["isError"] and "Unknown tool" in refused["content"][0]["text"]
     assert not rpc.sent
+    op = ops[0]
+    assert not rpc("tools/call", {"name": op["name"], "arguments": _args(op)}, OPEN).get("isError")
+    assert len(rpc.sent) == 1
 
 
 def test_production_entry_passes_the_gate(monkeypatch):

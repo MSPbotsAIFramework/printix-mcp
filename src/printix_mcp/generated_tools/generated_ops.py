@@ -1247,3 +1247,22 @@ OPS = [{'name': 'printix_get_root',
               'desc': 'An integer value that indicates how many workstations can fit on a page. Defaults to 10.'}],
   'body': None,
   'oid': 'listWorkstations'}]
+
+
+# generateIdCode is excluded in the spec because it returns a credential; it is served as a plain-text secret tool instead.
+OPS.append({'name': 'printix_generate_id_code',
+  'method': 'POST',
+  'path': '/cloudprint/tenants/{tenantId}/users/{userId}/idCode',
+  'cls': 'high_risk',
+  'summary': 'Generate ID Code (Authorization: Card registration or User manager application). Generates a new 6-digit sign-in ID code for the user.',
+  'params': [{'py': 'tenant_id', 'wire': 'tenantId', 'loc': 'path', 'req': True, 'type': 'string', 'item': None, 'enum': None, 'csv': False,
+              'desc': 'Printix tenant ID (from the root request GET /cloudprint, or the Printix Administrator)'},
+             {'py': 'user_id', 'wire': 'userId', 'loc': 'path', 'req': True, 'type': 'string', 'item': None, 'enum': None, 'csv': False,
+              'desc': 'User ID'}],
+  'body': None,
+  'oid': 'generateIdCode'})
+for _o in OPS:
+    if _o['wire' if False else 'name'] == 'printix_get_card':
+        for _p in _o['params']:
+            if _p['py'] == 'card_id':
+                _p['ns'] = True  # may be a base64 card number: sent URL-encoded exactly once

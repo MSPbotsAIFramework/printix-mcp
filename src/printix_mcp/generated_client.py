@@ -20,9 +20,10 @@ _CODE_TO_STATUS = {"unauthorized": 401, "not_found": 404, "invalid_argument": 40
 
 
 class GeneratedApiError(Exception):
-    def __init__(self, status_code: int | None, message: str) -> None:
+    def __init__(self, status_code: int | None, message: str, *, refused: bool | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.refused = refused  # True: nothing was sent to the API
 
 
 def _api_origin() -> str:
@@ -65,16 +66,22 @@ class GeneratedClient:
             try:
                 await client._ensure_token()  # noqa: SLF001 - same package
             except PrintixError as exc:
-                raise GeneratedApiError(_CODE_TO_STATUS.get(exc.code, 502), "Printix authentication failed") from exc
+                raise GeneratedApiError(
+                    _CODE_TO_STATUS.get(exc.code, 502), "Printix authentication failed (nothing was sent).", refused=True
+                ) from exc
             send_headers = {"Authorization": f"Bearer {client._token}", "Accept": "application/json", **(headers or {})}  # noqa: SLF001
             resp = await client._http.request(  # noqa: SLF001
                 method, _api_origin() + path, params=params, headers=send_headers, json=json_body, data=form_body
             )
         if resp.status_code >= 300:
             raise GeneratedApiError(resp.status_code, _message(resp))
-        if resp.status_code == 204 or not resp.content:
+        if resp.status_code == 204:
+            return {"ok": True, "status": 204}
+        if not resp.content:
             return None
         try:
             return resp.json()
         except ValueError:
+            if method.upper() != "GET":  # a change answered with something that is not JSON confirms nothing
+                raise GeneratedApiError(resp.status_code, "Printix answered a change with a non-JSON body.") from None
             return {"raw_response": resp.text[:2000]}
